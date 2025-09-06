@@ -1,0 +1,41 @@
+Conversation opened. 1 unread message.
+
+Skip to content
+Using Gmail with screen readers
+1 of 971
+html
+Inbox
+
+Tella Oluwaseun Adewumi
+15:18 (26 minutes ago)
+to me
+
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Stroke Prediction</title></head>
+<body>
+  <h2>Stroke Prediction Demo</h2>
+  {% if error %}
+    <p style="color:red">{{ error }}</p>
+  {% endif %}
+  {% if prediction is defined %}
+    <p>Prediction: <strong>{{ prediction }}</strong></p>
+    <p>Probability: <strong>{{ probability }}</strong></p>
+  {% endif %}
+  <form action="/predict_form" method="post">
+    Age: <input name="age" value="{{ input.age if input else 50 }}"><br>
+    Hypertension (0/1): <input name="hypertension" value="{{ input.hypertension if input else 0 }}"><br>
+    Heart disease (0/1): <input name="heart_disease" value="{{ input.heart_disease if input else 0 }}"><br>
+    Avg glucose level: <input name="avg_glucose_level" value="{{ input.avg_glucose_level if input else 100 }}"><br>
+    BMI: <input name="bmi" value="{{ input.bmi if input else 25 }}"><br>
+    Smoking status: <input name="smoking_status" value="{{ input.smoking_status if input else 'never smoked' }}"><br>
+    Gender: <input name="gender" value="{{ input.gender if input else 'Male' }}"><br>
+    Ever married (Yes/No): <input name="ever_married" value="{{ input.ever_married if input else 'No' }}"><br>
+    Work type: <input name="work_type" value="{{ input.work_type if input else 'Private' }}"><br>
+    Residence type: <input name="Residence_type" value="{{ input.Residence_type if input else 'Urban' }}"><br>
+    <button type="submit">Predict</button>
+  </form>
+  <p>Or use the API: POST /predict with JSON matching the fields.</p>
+</body>
+</html>
+
