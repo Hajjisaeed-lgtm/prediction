@@ -1,0 +1,173 @@
+# app.py
+from fastapi import FastAPI, Request, Form
+from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+import uvicorn
+import joblib
+import os
+
+from model_utils import load_model, load_scaler, load_encoders, preprocess_input
+
+app = FastAPI(title="Stroke Prediction API")
+
+templates = Jinja2Templates(directory="templates")
+
+# Load model at startup
+MODEL_FILE = os.environ.get("MODEL_FILE", "model.pkl")
+SCALER_FILE = os.environ.get("SCALER_FILE", "scaler.pkl")
+ENCODERS_FILE = os.environ.get("ENCODERS_FILE", "encoders.pkl")
+
+model = None
+scaler = None
+encoders = None
+
+@app.on_event("startup")
+def startup_event():
+    global model, scaler, encoders
+    try:
+        model = load_model(MODEL_FILE)
+    except Exception as e:
+        print("Failed to load model:", e)
+        model = None
+    try:
+        scaler = load_scaler(SCALER_FILE)
+    except:
+        scaler = None
+    try:
+        encoders = load_encoders(ENCODERS_FILE)
+    except:
+        encoders = None
+
+class PredictRequest(BaseModel):
+    age: float
+    hypertension: int
+    heart_disease: int
+    avg_glucose_level: float
+    bmi: float
+    smoking_status: str
+    gender: str
+    ever_married: str
+    work_type: str
+    Residence_type: str
+
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request):
+    return templates.TemplateResponse("index.html", {"request": request})
+
+@app.post("/predict")
+async def predict_api(req: PredictRequest):
+    if model is None:
+        return JSONResponse({"error": "Model not loaded"}, status_code=500)
+
+    data = req.dict()
+    X = preprocess_input(data, scaler=scaler, encoders=encoders)
+    try:
+        proba = model.predict_proba(X)[0][1]  # prob of positive class (stroke)
+        pred = int(proba >= 0.5)
+    except AttributeError:
+        # maybe model doesn't support predict_proba
+        pred = int(model.predict(X)[0])
+        proba = None
+
+    return {"prediction": pred, "probability": proba}
+
+@app.post("/predict_form")
+async def predict_form(
+    request: Request,
+    age: float = Form(...),
+    hypertension: int = Form(...),
+    heart_disease: int = Form(...),
+    avg_glucose_level: float = Form(...),
+    bmi: float = Form(...),
+    smoking_status: str = Form(...),
+    gender: str = Form(...),
+    ever_married: str = Form(...),
+    work_type: str = Form(...),
+    Residence_type: str = Form(...)
+):
+    data = {
+        "age": age,
+        "hypertension": hypertension,
+        "heart_disease": heart_disease,
+        "avg_glucose_level": avg_glucose_level,
+        "bmi": bmi,
+        "smoking_status": smoking_status,
+        "gender": gender,
+        "ever_married": ever_married,
+        "work_type": work_type,
+        "Residence_type": Residence_type
+    }
+    if model is None:
+        return templates.TemplateResponse("index.html", {"request": request, "error": "Model not loaded"})
+    X = preprocess_input(data, scaler=scaler, encoders=encoders)
+    try:
+        proba = model.predict_proba(X)[0][1]
+        pred = int(proba >= 0.5)
+    except AttributeError:
+        pred = int(model.predict(X)[0])
+        proba = None
+
+    return templates.TemplateResponse("index.html", {"request": request, "prediction": pred, "probability": proba, "input": data})
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "model_loaded": model is not None}
+
+if __name__ == "__main__":
+    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python version
+        uses: actions/setup-python@v3.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Create and start virtual environment
+        run: |
+          python -m venv venv
+          source venv/bin/activate
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Optional: Add step to run tests here (PyTest, Django test suites, etc.)
+
+      - name: Upload artifact for deployment jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-app
+          path: |
+            .
+            !venv/
+
+  deploy:
+    permissions:
+      contents: none
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: 'Development'
+      url: ${{ steps.deploy-to-webapp.outputs.webapp-url }}
+
+    steps:
+      - name: Download artifact from build job
+        uses: actions/download-artifact@v4
+        with:
+          name: python-app
+          path: .
+
+      - name: 'Deploy to Azure Web App'
+        id: deploy-to-webapp
+        uses: azure/webapps-deploy@v2
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
